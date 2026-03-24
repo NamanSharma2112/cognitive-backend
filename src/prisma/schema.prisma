@@ -1,0 +1,187 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Users & Auth ────────────────────────────────────────────────────────────
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  profile              Profile?
+  gameSessions         GameSession[]
+  scores               Score[]
+  assessments          Assessment[]
+  cognitiveProgress    CognitiveProgress[]
+  refreshTokens        RefreshToken[]
+  passwordResetTokens  PasswordResetToken[]
+
+  @@map("users")
+}
+
+// ─── Auth Tokens ──────────────────────────────────────────────────────────────
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  revokedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("refresh_tokens")
+}
+
+model PasswordResetToken {
+  id        String   @id @default(uuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("password_reset_tokens")
+}
+
+// ─── Onboarding Profile ───────────────────────────────────────────────────────
+
+model Profile {
+  id               String   @id @default(uuid())
+  userId           String   @unique
+  age              Int?
+  sex              String?
+  medicalConditions String?
+  lifestyle        String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("profiles")
+}
+
+// ─── Games ────────────────────────────────────────────────────────────────────
+
+enum GameId {
+  market_rush
+  speedy_current
+  blink_trail
+  emotion_meadow
+  sound_forest
+  path_finder
+  dual_task_flow
+}
+
+model GameSession {
+  id          String   @id @default(uuid())
+  userId      String
+  gameId      GameId
+  level       String   // "Easy" | "Medium" | "Hard" | "Expert"
+  score       Int
+  accuracy    Float?   // 0.0 - 1.0
+  durationMs  Int?     // how long the session lasted in ms
+  metadata    Json?    // game-specific extras (e.g. reactionTimes[], movesUsed)
+  completedAt DateTime @default(now())
+
+  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scoreRecord Score?
+
+  @@map("game_sessions")
+}
+
+model Score {
+  id            String   @id @default(uuid())
+  userId        String
+  gameId        GameId
+  sessionId     String   @unique
+  bestScore     Int
+  lastScore     Int
+  timesPlayed   Int      @default(1)
+  updatedAt     DateTime @updatedAt
+
+  user    User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  session GameSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, gameId])
+  @@map("scores")
+}
+
+// ─── Assessment / Questionnaire ───────────────────────────────────────────────
+
+enum CognitiveDomain {
+  attention
+  short_term_memory
+  long_term_memory
+  processing_speed
+  activities_of_daily_living
+}
+
+model Assessment {
+  id          String   @id @default(uuid())
+  userId      String
+  submittedAt DateTime @default(now())
+
+  // Domain scores (0-20 each, 5 questions × max 4 points)
+  attentionScore     Int
+  shortTermMemScore  Int
+  longTermMemScore   Int
+  processingSpeedScore Int
+  adlScore           Int
+  totalScore         Int  // sum of all domains (max 100)
+
+  // Severity classification
+  severity  String  // "Normal" | "Mild" | "Moderate" | "Severe"
+
+  responses QuestionnaireResponse[]
+  user      User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("assessments")
+}
+
+model QuestionnaireResponse {
+  id           String          @id @default(uuid())
+  assessmentId String
+  domain       CognitiveDomain
+  questionNo   Int             // 1-5 per domain (6 for ADL)
+  answer       Int             // 0=Never, 1=Rarely, 2=Sometimes, 3=Often, 4=Always
+
+  assessment Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+
+  @@map("questionnaire_responses")
+}
+
+// ─── Cognitive Progress Tracking ──────────────────────────────────────────────
+
+model CognitiveProgress {
+  id        String   @id @default(uuid())
+  userId    String
+  recordedAt DateTime @default(now())
+
+  // Weekly aggregates per domain (avg score from game sessions)
+  attentionScore       Float?
+  memoryScore          Float?
+  processingSpeedScore Float?
+  planningScore        Float?
+  dualTaskScore        Float?
+
+  // Overall composite score
+  overallScore Float?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("cognitive_progress")
+}

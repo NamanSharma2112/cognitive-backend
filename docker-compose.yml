@@ -1,0 +1,36 @@
+version: '3.9'
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER:     cognitive_user
+      POSTGRES_PASSWORD: cognitive_pass
+      POSTGRES_DB:       cognitive_db
+    ports:
+      - '5432:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U cognitive_user -d cognitive_db']
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build: .
+    restart: unless-stopped
+    ports:
+      - '3000:3000'
+    environment:
+      DATABASE_URL:   postgresql://cognitive_user:cognitive_pass@db:5432/cognitive_db
+      JWT_SECRET:     change-this-in-production
+      JWT_EXPIRES_IN: 15m
+      NODE_ENV:       development
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  postgres_data:

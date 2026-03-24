@@ -1,0 +1,147 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum GameId {
+  market_rush
+  speedy_current
+  blink_trail
+  emotion_meadow
+  sound_forest
+  path_finder
+  dual_task_flow
+}
+
+enum CognitiveDomain {
+  attention
+  short_term_memory
+  long_term_memory
+  processing_speed
+  activities_of_daily_living
+}
+
+model User {
+  id        String   @id @default(cuid())
+  name      String
+  email     String   @unique
+  password  String
+  createdAt DateTime @default(now())
+
+  profile               Profile?
+  refreshTokens         RefreshToken[]
+  passwordResetTokens   PasswordResetToken[]
+  gameSessions          GameSession[]
+  scores                Score[]
+  assessments           Assessment[]
+
+  @@map("users")
+}
+
+model Profile {
+  userId             String  @id
+  age                Int?
+  sex                String?
+  medicalConditions  String?
+  lifestyle          String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("profiles")
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("refresh_tokens")
+}
+
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("password_reset_tokens")
+}
+
+model GameSession {
+  id          String    @id @default(cuid())
+  userId      String
+  gameId      GameId
+  level       String
+  score       Int
+  accuracy    Float?
+  durationMs  Int?
+  metadata    Json?
+  completedAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scoreRecord Score? @relation("scoreRecord")
+
+  @@map("game_sessions")
+}
+
+model Score {
+  userId      String
+  gameId      GameId
+  bestScore   Int
+  lastScore   Int
+  timesPlayed Int
+  sessionId   String   @unique
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  session GameSession @relation("scoreRecord", fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@id([userId, gameId])
+  @@map("scores")
+}
+
+model Assessment {
+  id                    String   @id @default(cuid())
+  userId                String
+  attentionScore        Int
+  shortTermMemScore     Int
+  longTermMemScore      Int
+  processingSpeedScore  Int
+  adlScore              Int
+  totalScore            Int
+  severity              String
+  createdAt             DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  responses AssessmentResponse[]
+
+  @@map("assessments")
+}
+
+model AssessmentResponse {
+  id            String   @id @default(cuid())
+  assessmentId  String
+  domain        CognitiveDomain
+  questionNo    Int
+  answer        Int
+
+  assessment Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+
+  @@map("assessment_responses")
+}
